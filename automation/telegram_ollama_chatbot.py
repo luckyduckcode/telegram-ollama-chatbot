@@ -70,6 +70,8 @@ OLLAMA_AUTOMATION_MODEL = os.getenv('OLLAMA_AUTOMATION_MODEL', 'llama3.1:8b')
 # Backwards-compat: single var fallback
 OLLAMA_MODEL = os.getenv('OLLAMA_MODEL') or OLLAMA_CHAT_MODEL
 ORCHESTRATOR_API_URL = os.getenv('ORCHESTRATOR_API_URL', 'http://localhost:8001')
+BUFFER_URL = os.getenv('BUFFER_URL', 'http://localhost:8000')
+BUFFER_API_KEY = os.getenv('BUFFER_API_KEY', '')
 
 class TelegramOllamaChatbot:
     def __init__(self, token):
@@ -175,7 +177,38 @@ class TelegramOllamaChatbot:
         except Exception as e:
             print(f"Error sending message: {e}")
             return None
+    def send_document(self, chat_id, document, filename=None):
+        """Send a document to Telegram"""
+        try:
+            url = f"{self.api_url}/sendDocument"
+            data = {'chat_id': chat_id}
+            files = {'document': (filename, document)} if filename else {'document': document}
+            response = requests.post(url, data=data, files=files, timeout=60)
+            return response.json()
+        except Exception as e:
+            print(f"Error sending document: {e}")
+            return None
+
+    def send_buffer_request(self, method, endpoint, data=None):
+        """Send request to the FastAPI buffer"""
+        url = f"{BUFFER_URL}{endpoint}"
+        headers = {}
+        if BUFFER_API_KEY:
+            headers["X-API-Key"] = BUFFER_API_KEY
+        
+        try:
+            if method == "GET":
+                response = requests.get(url, headers=headers, timeout=30)
+            elif method == "POST":
+                response = requests.post(url, json=data, headers=headers, timeout=300)
+            else:
+                return None
+            return response
+        except Exception as e:
+            print(f"Buffer request error: {e}")
+            return None
     
+
     def notify_admin_new_user(self, user_data: Dict):
         """Notify admin about new user requesting access"""
         if not self.security_manager.admin_user_id:
@@ -277,6 +310,105 @@ This user is waiting for your decision."""
             else:
                 self.send_message(admin_user_id, f"❌ User {target_user_id} not found in pending approvals.")
     
+    def handle_auto(self, chat_id, text):
+        """Handle /auto command"""
+        self.send_message(chat_id, "🤖 Generating code... please wait.")
+        
+        response = self.send_buffer_request("POST", "/generate", {"prompt": text})
+        if response and response.status_code == 200:
+            data = response.json()
+            filename = data.get("filename", "generated_script.py")
+            code = data.get("code", "")
+            
+            msg = f"✅ **Saved as {filename}**\n\n```python\n{code}\n```\n\nRun with `/run {filename}`"
+            self.send_message(chat_id, msg)
+        else:
+            error_msg = "❌ Generation failed"
+            if response:
+                try:
+                    error_msg += f": {response.json().get('detail', response.text)}"
+                except:
+                    pass
+            self.send_message(chat_id, error_msg)
+
+    def handle_run(self, chat_id, text):
+        """Handle /run command"""
+        filename = text.strip()
+        if not filename:
+            self.send_message(chat_id, "❌ Please specify a filename: `/run <filename>`")
+            return
+
+        self.send_message(chat_id, f"🚀 Running `{filename}`...")
+        
+        response = self.send_buffer_request("POST", "/run", {"file_path": filename})
+        
+        if response and response.status_code == 200:
+            output = response.json().get("output", "")
+            if not output:
+                output = response.text
+            
+            if len(output) > 4000:
+                self.send_message(chat_id, f"Output:\n```\n{output[:4000]}\n```")
+                if len(output) > 4000:
+                     self.send_message(chat_id, f"```\n{output[4000:8000]}\n```")
+            else:
+                self.send_message(chat_id, f"Output:\n```\n{output}\n```")
+        else:
+             self.send_message(chat_id, f"❌ Execution failed: {response.text if response else 'Unknown error'}")
+
+    def handle_list(self, chat_id):
+        """Handle /list command"""
+        response = self.send_buffer_request("GET", "/list")
+        if response and response.status_code == 200:
+            files = response.json().get("files", [])
+            if not files:
+                self.send_message(chat_id, "📂 No files found.")
+                return
+            
+            msg = "📂 **Available Scripts:**\n\n"
+            for f in files:
+                if isinstance(f, dict):
+                    msg += f"• `{f.get('filename')}` ({f.get('size', '?')} bytes)\n"
+                else:
+                    msg += f"• `{f}`\n"
+            self.send_message(chat_id, msg)
+        else:
+            self.send_message(chat_id, "❌ Failed to list files.")
+
+    def handle_get(self, chat_id, text):
+        """Handle /get command"""
+        filename = text.strip()
+        if not filename:
+            self.send_message(chat_id, "❌ Please specify a filename: `/get <filename>`")
+            return
+
+        response = self.send_buffer_request("POST", "/get", {"filename": filename})
+        if response and response.status_code == 200:
+            content_type = response.headers.get("content-type", "")
+            if "application/json" in content_type:
+                data = response.json()
+                if "code" in data:
+                    self.send_message(chat_id, f"📄 **{filename}**:\n```python\n{data['code']}\n```")
+                else:
+                    self.send_document(chat_id, response.content, filename)
+            else:
+                self.send_document(chat_id, response.content, filename)
+        else:
+            self.send_message(chat_id, "❌ Failed to retrieve file.")
+
+    def handle_delete(self, chat_id, text):
+        """Handle /delete command"""
+        filename = text.strip()
+        if not filename:
+            self.send_message(chat_id, "❌ Please specify a filename: `/delete <filename>`")
+            return
+
+        response = self.send_buffer_request("POST", "/delete", {"filename": filename})
+        if response and response.status_code == 200:
+            self.send_message(chat_id, f"🗑️ Deleted `{filename}` successfully.")
+        else:
+            self.send_message(chat_id, "❌ Failed to delete file.")
+
     def handle_start_command(self, chat_id: int, user_data: Dict):
         """Handle /start command with approval system"""
         user_id = user_data.get('id')
@@ -796,6 +928,31 @@ For more information, contact the administrator."""
                     else:
                         self.send_message(chat_id, "Access denied. Please use /start to request access.",
                                         user_id=user_id, username=username, first_name=user_data.get('first_name', 'User'))
+                elif command == 'auto':
+                    if self.security_manager.is_user_authorized(user_id):
+                        self.handle_auto(chat_id, " ".join(command_parts[1:]))
+                    else:
+                        self.send_message(chat_id, "Access denied.")
+                elif command == 'run':
+                    if self.security_manager.is_user_authorized(user_id):
+                        self.handle_run(chat_id, " ".join(command_parts[1:]))
+                    else:
+                        self.send_message(chat_id, "Access denied.")
+                elif command == 'list':
+                    if self.security_manager.is_user_authorized(user_id):
+                        self.handle_list(chat_id)
+                    else:
+                        self.send_message(chat_id, "Access denied.")
+                elif command == 'get':
+                    if self.security_manager.is_user_authorized(user_id):
+                        self.handle_get(chat_id, " ".join(command_parts[1:]))
+                    else:
+                        self.send_message(chat_id, "Access denied.")
+                elif command == 'delete':
+                    if self.security_manager.is_user_authorized(user_id):
+                        self.handle_delete(chat_id, " ".join(command_parts[1:]))
+                    else:
+                        self.send_message(chat_id, "Access denied.")
                 else:
                     debug_logger.debug("Handling unknown command", command=command)
                     if self.security_manager.is_user_authorized(user_id):

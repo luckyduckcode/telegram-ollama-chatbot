@@ -1,0 +1,72 @@
+### Exact Telegram Bot Update Plan (2025 version – minimal, clean, future-proof)
+
+After you finish the FastAPI buffer and the updated Dockerised IDE, your Telegram bot becomes **extremely simple** – it no longer knows anything about Ollama, localhost:3000, file paths, API keys, or code execution.  
+It only knows **one URL** (http://localhost:8000) and a tiny handful of user commands.
+
+#### Final Role of the Telegram Bot
+Just a thin, beautiful messenger between you and the buffer.
+
+#### Required Commands & Exact Behaviour (this is what you will implement)
+
+| Command              | What the user types                            | What the bot does (one-line)                                      | What the user sees back                                      |
+|----------------------|------------------------------------------------|-------------------------------------------------------------------|--------------------------------------------------------------|
+| `/start`             | –                                              | Sends welcome + short help                                        | “I’m your private AI automation factory…”                    |
+| `/auto`              | `/auto Backup my Desktop every night`          | POST → buffer /generate → shows code + saved filename             | “Saved as backup_desktop_2025-11-19.py” + full code          |
+| `/run`               | `/run backup_desktop_2025-11-19.py`            | POST → buffer /run → streams output live (typing + chunks)       | Real-time execution output                                   |
+| `/list`              | `/list`                                        | GET → buffer /list → pretty list with dates/sizes                 | • backup_desktop_2025-11-19.py (2.1 KB – 5 min ago)          |
+| `/get`               | `/get backup_desktop_2025-11-19.py`            | POST → buffer /get → sends the script as a .py file or code block | Downloadable file or formatted code                          |
+| `/delete`            | `/delete backup_desktop_2025-11-19.py`         | POST → buffer /delete → confirmation                              | “Deleted successfully”                                       |
+| Plain text (no /)    | “Who won the 2024 world series?”               | Existing Ollama chat behaviour (unchanged)                        | Normal AI conversation                                       |
+
+That’s literally everything the bot needs to do.
+
+#### What you must add/change in the telegram-ollama-chatbot code
+
+1. **One single constant**  
+   Add to `.env` or at the top of bot.py:  
+   `BUFFER_URL=http://localhost:8000`
+
+2. **Optional buffer API key** (recommended)  
+   Add `BUFFER_API_KEY=supersecret123` in `.env` → every request sends header `X-API-Key`
+
+3. **Five new command handlers** (or one smart handler that parses the message)  
+   - `/auto` → extract everything after the command → POST /generate  
+   - `/run` → extract filename → POST /run  
+   - `/list` → GET /list  
+   - `/get` → POST /get  
+   - `/delete` → POST /delete  
+
+4. **Smart response display**  
+   - Always show “typing…” while waiting  
+   - If response contains code → send as markdown code block  
+   - If response contains a filename → bold it  
+   - If output is very long → reuse the existing chunking function  
+   - If buffer returns a file → send as document (use send_document)
+
+5. **Error handling**  
+   - If buffer returns error → show user-friendly message (“Generation failed – try again” or exact error if safe)
+
+6. **Everything else stays 100 % the same**  
+   - Normal conversation still goes directly to Ollama (or route through buffer later if you want unified logging)  
+   - All existing commands (/models, /help, image gen, etc.) keep working
+
+#### Final bot.py structure you will end up with (high-level)
+
+- Imports + load .env
+- BUFFER_URL and BUFFER_API_KEY constants
+- Existing Ollama chat function (unchanged)
+- Five new async functions: handle_auto, handle_run, handle_list, handle_get, handle_delete
+- One shared helper: send_buffer_request(method, endpoint, json/data)
+- Register the five CommandHandlers
+- Default MessageHandler → existing Ollama chat
+
+That’s it. The entire automation part becomes ~150–200 lines maximum, super clean and trivial to maintain.
+
+#### Result after you finish this
+
+You type in Telegram:  
+`/auto Create a script that downloads all my Gmail attachments` → 15 seconds later →  
+“Saved as gmail_attachments_2025-11-19.py” + full code + “Run with /run gmail_attachments_2025-11-19.py”
+
+Zero setup, zero thinking about paths or ports. It just works forever.
+
