@@ -1,0 +1,3 @@
+allow telegram ollama chatbot ollama model have internet access
+be able to change ollama model from gui.
+allow to change settings for ollama models in gui, internet access , model , context window.

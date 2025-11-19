@@ -1,0 +1,18 @@
+{
+  "max_users": 10,
+  "session_timeout_hours": 24,
+  "rate_limit_per_hour": 100,
+  "rate_limit_burst": 10,
+  "require_phone_verification": true,
+  "require_2fa": false,
+  "log_retention_days": 90,
+  "encryption_algorithm": "AES-256-GCM",
+  "allowed_commands": [
+    "start",
+    "help",
+    "automate",
+    "status"
+  ],
+  "restricted_automations": [],
+  "data_retention_days": 30
+}

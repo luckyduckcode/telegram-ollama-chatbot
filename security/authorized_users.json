@@ -1,0 +1,16 @@
+{
+  "authorized_user_ids": [
+    123456789
+  ],
+  "admin_user_id": 123456789,
+  "admin_username": "your_username",
+  "pending_approvals": {},
+  "approval_system_enabled": true,
+  "instructions": "Admin must approve new users. Add user IDs after approval.",
+  "how_to_find_your_id": "Start a chat with @userinfobot on Telegram to get your user ID",
+  "example": [
+    123456789,
+    987654321
+  ],
+  "notes": "New users must be approved by admin before accessing bot resources"
+}

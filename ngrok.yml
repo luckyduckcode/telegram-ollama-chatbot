@@ -1,0 +1,36 @@
+# ngrok configuration for Telegram Bot
+# This file contains ngrok tunnel configuration for the Telegram bot project
+
+version: "2"
+
+tunnels:
+  telegram-bot:
+    proto: http
+    addr: 8000
+    inspect: true
+    schemes:
+      - https
+    # Optional: Set a custom domain if you have a paid plan
+    # hostname: your-custom-domain.ngrok.io
+    
+  # Alternative tunnel for development/testing
+  telegram-bot-dev:
+    proto: http
+    addr: 8000
+    inspect: true
+    schemes:
+      - https
+    # You can add different settings here for development
+
+# Global settings
+console_ui: true
+console_ui_color: transparent
+update_check: true
+update_channel: stable
+
+# Web interface settings (accessible at http://localhost:4040)
+web_addr: localhost:4040
+
+# Log settings
+log_level: info
+log_format: term

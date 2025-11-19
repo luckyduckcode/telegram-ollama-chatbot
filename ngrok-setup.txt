@@ -1,0 +1,50 @@
+# Telegram Bot ngrok Configuration Reference
+# ================================================
+
+## Quick Setup Commands:
+1. Add auth token: ngrok config add-authtoken YOUR_TOKEN_HERE
+2. Start tunnel:    ngrok start telegram-bot
+3. Get tunnel info: ngrok api tunnels list
+
+## Current Configuration:
+- Local Port:     8000
+- Protocol:       HTTPS
+- Tunnel Name:    telegram-bot
+- Config File:    ngrok.yml
+
+## URLs:
+- ngrok Web UI:   http://localhost:4040
+- Tunnel Status:  http://localhost:4040/api/tunnels
+
+## Environment Variables Needed:
+NGROK_WEBHOOK_HOST=your-domain.ngrok-free.app (without https://)
+
+## Useful Commands:
+- Check config:   ngrok config check
+- View tunnels:   ngrok tunnel list
+- Stop all:       ngrok kill
+- Version:        ngrok version
+
+## Files to Update After Getting ngrok URL:
+1. .env file:     NGROK_WEBHOOK_HOST=your-new-domain.ngrok-free.app
+2. Restart bot:   run_bot.bat
+
+## Troubleshooting:
+- If webhook fails: Check if ngrok is running on port 8000
+- If 404 errors:   Verify webhook URL format in bot code
+- If auth fails:   Re-run: ngrok config add-authtoken YOUR_TOKEN
+
+## Your Auth Token (keep secure):
+Token: ✅ CONFIGURED via ngrok config command
+Added: November 17, 2025
+Status: Ready to use
+
+## Current Active Domain:
+NGROK_WEBHOOK_HOST=cityless-proactively-fermina.ngrok-free.dev
+Updated: November 17, 2025
+Status: Configured in .env file
+
+## Quick Update Commands:
+- Get current domain: update_ngrok_domain.bat
+- Update .env file: [Copy domain from script output]
+- Restart bot: run_bot.bat
