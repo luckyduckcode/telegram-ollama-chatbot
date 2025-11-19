@@ -27,6 +27,7 @@ except ImportError:
 # Configuration - Using environment variables for security
 TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', 'YOUR_BOT_TOKEN_HERE')
 OLLAMA_API_URL = os.getenv('OLLAMA_API_URL', 'http://localhost:11434/api/generate')
+BUFFER_API_URL = os.getenv('BUFFER_API_URL', 'http://localhost:8000')
 # Default chat and automation models
 OLLAMA_CHAT_MODEL = os.getenv('OLLAMA_CHAT_MODEL', 'nemotron-mini:4b')
 OLLAMA_AUTOMATION_MODEL = os.getenv('OLLAMA_AUTOMATION_MODEL', 'llama3.1:8b')
@@ -51,12 +52,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_name = update.effective_user.first_name
     welcome_text = (
         f"Hi {user_name}! 👋\n\n"
-        "I'm your AI-powered Telegram bot with Ollama integration.\n\n"
+        "I'm your AI-powered Telegram bot with Ollama integration and automation capabilities.\n\n"
         "Available commands:\n"
         "/start - Show this welcome message\n"
         "/help - Get help information\n"
         "/status - Check bot status\n"
-        "/model - Show current AI model\n\n"
+        "/model - Show current AI model\n"
+        "/auto <prompt> - Generate automation script\n"
+        "/run <filename.py> - Execute saved script\n"
+        "/list - List saved scripts\n\n"
         "Just send me any message and I'll respond using AI! 🤖"
     )
     
@@ -71,19 +75,23 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     """Handle /help command"""
     help_text = (
         "🤖 **Bot Help**\n\n"
-        "This bot uses Ollama AI to respond to your messages.\n\n"
+        "This bot uses Ollama AI to respond to your messages and generate automation scripts.\n\n"
         "**Commands:**\n"
         "/start - Start the bot and see welcome message\n"
         "/help - Show this help message\n"
         "/status - Check if Ollama service is running\n"
-        "/model - Show current AI model information\n\n"
+        "/model - Show current AI model information\n"
+        "/auto <prompt> - Generate an automation script\n"
+        "/run <filename.py> - Execute a saved script\n"
+        "/list - List all saved scripts\n\n"
         "**Usage:**\n"
         "Just type any message and I'll respond using AI!\n\n"
         "**Tips:**\n"
         "• Ask questions about any topic\n"
         "• Request explanations or summaries\n"
         "• Get creative writing help\n"
-        "• Code assistance and debugging"
+        "• Code assistance and debugging\n"
+        "• Generate scripts with /auto and run them with /run"
     )
     
     try:
@@ -130,6 +138,78 @@ async def model_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await update.message.reply_text(model_text, parse_mode='Markdown')
     except Exception:
         await update.message.reply_text(model_text)  # Fallback without markdown
+
+async def auto_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle /auto command - generate automation script"""
+    if not context.args:
+        await update.message.reply_text("Please provide a prompt after /auto, e.g., /auto Create a script to backup files")
+        return
+    
+    prompt = ' '.join(context.args)
+    try:
+        response = requests.post(f"{BUFFER_API_URL}/generate", json={"prompt": prompt}, timeout=120)
+        if response.status_code == 200:
+            data = response.json()
+            if data.get("success"):
+                filename = data["data"]["filename"]
+                await update.message.reply_text(f"✅ Script generated and saved as {filename}")
+            else:
+                await update.message.reply_text(f"❌ Error: {data.get('message')}")
+        else:
+            await update.message.reply_text("❌ Failed to generate script")
+    except Exception as e:
+        logger.error(f"Error in auto command: {e}")
+        await update.message.reply_text(f"❌ Error: {str(e)}")
+
+async def run_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle /run command - execute a saved script"""
+    if not context.args:
+        await update.message.reply_text("Please provide a filename after /run, e.g., /run backup.py")
+        return
+    
+    filename = context.args[0]
+    if not filename.endswith('.py'):
+        filename += '.py'
+    
+    try:
+        response = requests.post(f"{BUFFER_API_URL}/run", json={"filename": filename}, timeout=60)
+        if response.status_code == 200:
+            data = response.json()
+            if data.get("success"):
+                output = data["data"].get("output", "")
+                error = data["data"].get("error", "")
+                if error:
+                    await update.message.reply_text(f"⚠️ Execution completed with errors:\n{error}")
+                else:
+                    await update.message.reply_text(f"✅ Executed successfully:\n{output[:1000]}")  # Limit output
+            else:
+                await update.message.reply_text(f"❌ Error: {data.get('message')}")
+        else:
+            await update.message.reply_text("❌ Failed to run script")
+    except Exception as e:
+        logger.error(f"Error in run command: {e}")
+        await update.message.reply_text(f"❌ Error: {str(e)}")
+
+async def list_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle /list command - list saved scripts"""
+    try:
+        response = requests.get(f"{BUFFER_API_URL}/list", timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            if data.get("success"):
+                files = data["data"]
+                if not files:
+                    await update.message.reply_text("📁 No scripts found")
+                else:
+                    file_list = "\n".join([f"• {f['filename']} ({f['size']} bytes, {f['modified'][:10]})" for f in files[:10]])  # Limit to 10
+                    await update.message.reply_text(f"📁 Saved scripts:\n{file_list}")
+            else:
+                await update.message.reply_text(f"❌ Error: {data.get('message')}")
+        else:
+            await update.message.reply_text("❌ Failed to list scripts")
+    except Exception as e:
+        logger.error(f"Error in list command: {e}")
+        await update.message.reply_text(f"❌ Error: {str(e)}")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle regular messages with improved error handling"""
@@ -234,6 +314,9 @@ async def setup_bot_commands(application) -> None:
         BotCommand("help", "Get help information"),
         BotCommand("status", "Check bot and AI service status"),
         BotCommand("model", "Show current AI model information"),
+        BotCommand("auto", "Generate automation script"),
+        BotCommand("run", "Execute saved script"),
+        BotCommand("list", "List saved scripts"),
     ]
     
     try:
@@ -283,6 +366,9 @@ def main() -> None:
         application.add_handler(CommandHandler("help", help_command))
         application.add_handler(CommandHandler("status", status_command))
         application.add_handler(CommandHandler("model", model_command))
+        application.add_handler(CommandHandler("auto", auto_command))
+        application.add_handler(CommandHandler("run", run_command))
+        application.add_handler(CommandHandler("list", list_command))
         
         # Add message handler (for non-command messages)
         application.add_handler(
