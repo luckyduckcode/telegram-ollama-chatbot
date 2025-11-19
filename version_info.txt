@@ -23,7 +23,7 @@ VSVersionInfo(
         StringStruct(u'FileDescription', u'Telegram Ollama Chatbot Desktop Controller'),
         StringStruct(u'FileVersion', u'1.0.0.0'),
         StringStruct(u'InternalName', u'Telegram_Ollama_Chatbot_Controller'),
-        StringStruct(u'LegalCopyright', u'ï¿½ 2025 Telegram Ollama Chatbot'),
+        StringStruct(u'LegalCopyright', u'© 2025 Telegram Ollama Chatbot'),
         StringStruct(u'OriginalFilename', u'Telegram_Ollama_Chatbot_Controller.exe'),
         StringStruct(u'ProductName', u'Telegram Ollama Chatbot Controller'),
         StringStruct(u'ProductVersion', u'1.0.0.0')])
